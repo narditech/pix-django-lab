@@ -44,6 +44,11 @@ CORS_ALLOWED_ORIGINS = os.environ.get(
 ).split(",")
 # The browser must be able to read the replay signal.
 CORS_EXPOSE_HEADERS = ["Idempotent-Replayed"]
+# The browser must be allowed to SEND the idempotency header, or the CORS
+# preflight fails and fetch() reports only "Failed to fetch".
+from corsheaders.defaults import default_headers  # noqa: E402
+
+CORS_ALLOW_HEADERS = [*default_headers, "idempotency-key"]
 
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],

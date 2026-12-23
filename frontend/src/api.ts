@@ -42,9 +42,10 @@ export interface ApiError {
 const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const { headers, ...rest } = init ?? {};
   const response = await fetch(`${API_URL}${path}`, {
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-    ...init,
+    ...rest,
+    headers: { "Content-Type": "application/json", ...(headers ?? {}) },
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
