@@ -1,0 +1,75 @@
+# Pix Django lab -- one command on Windows / macOS / Linux:
+#   docker compose up --build
+# Front: http://localhost:5173   API: http://localhost:8000/api/health/
+#
+# Optional background outbox publisher (console/fake transport by default):
+#   docker compose --profile publisher up --build
+name: pix-django-lab
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pix
+      POSTGRES_USER: pix
+      POSTGRES_PASSWORD: pix
+    ports:
+      # Host 5433 avoids clashing with a PostgreSQL already on the machine.
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pix -d pix"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://pix:pix@db:5432/pix
+      DJANGO_DEBUG: "0"
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      OUTBOX_TRANSPORT: ${OUTBOX_TRANSPORT:-console}
+      AZURE_SERVICEBUS_CONNECTION_STRING: ${AZURE_SERVICEBUS_CONNECTION_STRING:-}
+      AZURE_SERVICEBUS_QUEUE_NAME: ${AZURE_SERVICEBUS_QUEUE_NAME:-pix-payment-events}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  front:
+    build:
+      context: ./frontend
+      args:
+        # The browser (not the container) calls the API, so this is the
+        # host-published address.
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+  publisher:
+    build: ./backend
+    command: ["publisher"]
+    profiles: ["publisher"]
+    environment:
+      DATABASE_URL: postgres://pix:pix@db:5432/pix
+      OUTBOX_TRANSPORT: ${OUTBOX_TRANSPORT:-console}
+      AZURE_SERVICEBUS_CONNECTION_STRING: ${AZURE_SERVICEBUS_CONNECTION_STRING:-}
+      AZURE_SERVICEBUS_QUEUE_NAME: ${AZURE_SERVICEBUS_QUEUE_NAME:-pix-payment-events}
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:

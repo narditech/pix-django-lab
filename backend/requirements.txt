@@ -1,0 +1,10 @@
+Django==5.2.*
+djangorestframework==3.16.*
+django-cors-headers==4.7.*
+psycopg[binary]==3.2.*
+gunicorn==23.*
+azure-servicebus==7.12.*
+# Test-only in a real deployment; kept here so `docker compose run api pytest`
+# and the local quickstart work with a single install step.
+pytest==8.*
+pytest-django==4.*
