@@ -235,10 +235,10 @@ pip install -r requirements.txt
 python -m pytest -q
 ```
 
-25 tests: happy path + outbox atomicity, idempotent retry/replay, same key
+29 tests: happy path + outbox atomicity, idempotent retry/replay, same key
 different payload → 422, amount normalization, missing/invalid key,
 insufficient funds (nothing written, key not spent), invalid amounts
-(zero/negative/3dp/garbage/comma), float amount rejection, self-payment,
+(zero/negative/3dp/garbage/comma/NaN/Infinity/oversized), float amount rejection, self-payment,
 unknown account, exact-balance edge, **8-thread concurrent duplicates →
 exactly one commit**, concurrent distinct intentions, publisher drain,
 failed publish stays pending with attempts recorded, transport selection,
@@ -297,7 +297,7 @@ pix-django-lab/
 │   │   ├── outbox.py           # claim-lease drain, at-least-once
 │   │   ├── views.py            # DRF API, one error shape
 │   │   ├── management/commands/# publish_outbox, seed_demo
-│   │   └── tests/              # 25 pytest-django tests
+│   │   └── tests/              # 29 pytest-django tests
 │   ├── entrypoint.py           # migrate + seed + gunicorn/publisher
 │   └── Dockerfile
 ├── frontend/                   # React + TypeScript (Vite), nginx in compose
