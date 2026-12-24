@@ -4,6 +4,8 @@ from rest_framework import serializers
 
 from .models import Account, OutboxEvent, Payment
 
+MAX_INTEGER_DIGITS = 12  # DecimalField(max_digits=14, decimal_places=2)
+
 
 class MoneyField(serializers.Field):
     """Money crosses the wire as a string; JSON numbers (float) are rejected.
@@ -22,13 +24,19 @@ class MoneyField(serializers.Field):
         if isinstance(data, bool) or isinstance(data, float):
             self.fail("float_not_allowed")
         if isinstance(data, int):
-            return Decimal(data)
-        if isinstance(data, str):
+            amount = Decimal(data)
+        elif isinstance(data, str):
             try:
-                return Decimal(data.strip())
+                amount = Decimal(data.strip())
             except InvalidOperation:
                 self.fail("invalid")
-        self.fail("invalid")
+        else:
+            self.fail("invalid")
+        # NaN, Infinity and exponents parse as Decimal but are not money, and
+        # comparing or quantizing them raises instead of returning an answer.
+        if not amount.is_finite() or amount.adjusted() >= MAX_INTEGER_DIGITS:
+            self.fail("invalid")
+        return amount
 
     def to_representation(self, value) -> str:
         return str(Decimal(value).quantize(Decimal("0.01")))

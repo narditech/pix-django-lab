@@ -101,7 +101,7 @@ def test_insufficient_funds_422_and_nothing_written(api, accounts, new_key):
     assert ok.status_code == 201
 
 
-@pytest.mark.parametrize("amount", ["0", "0.00", "-5.00", "1.234", "abc", "", "1,00"])
+@pytest.mark.parametrize("amount", ["0", "0.00", "-5.00", "1.234", "abc", "", "1,00", "NaN", "Infinity", "1e30", 10**30])
 def test_invalid_amounts(api, accounts, amount):
     response = post_payment(api, str(uuid.uuid4()), amount=amount)
     assert response.status_code == 400, amount
