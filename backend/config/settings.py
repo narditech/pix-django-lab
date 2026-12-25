@@ -1,14 +1,13 @@
 """
 Settings for the Pix Django lab.
 
-Local/demo: PostgreSQL via docker compose (DATABASE_URL), or SQLite when
-DATABASE_URL is unset (tests and the no-Docker quickstart).
+Local/demo: PostgreSQL via docker compose (DATABASE_URL), or SQLite when no
+database is configured (tests and the no-Docker quickstart).
 
-Production note (Azure): the target database there is Azure SQL (SQL Server).
-The models deliberately use only portable features (unique constraints,
-Decimal, select_for_update), so the production swap is the database backend
-(`mssql-django` + ODBC driver) and the connection string from Key Vault --
-no model or service-layer changes. See README "Mapping to Azure production".
+Azure: SQL_HOST selects Azure SQL (SQL Server) through `mssql-django`, with the
+password coming from Key Vault. The models deliberately use only portable
+features (unique constraints, Decimal, select_for_update), so there are no model
+or service-layer changes. See README "Mapping to Azure production".
 """
 
 import os
@@ -74,12 +73,34 @@ def _database_from_url(url: str) -> dict:
     raise ValueError(f"Unsupported DATABASE_URL scheme: {parsed.scheme!r}")
 
 
+def _azure_sql_from_env() -> dict:
+    # Separate values, not one connection string: a password may contain ";".
+    # A missing one raises KeyError here rather than falling back to SQLite.
+    return {
+        "ENGINE": "mssql",
+        "HOST": os.environ["SQL_HOST"],
+        "PORT": "1433",
+        "NAME": os.environ["SQL_NAME"],
+        "USER": os.environ["SQL_USER"],
+        "PASSWORD": os.environ["SQL_PASSWORD"],
+        "CONN_MAX_AGE": 60,
+        "OPTIONS": {
+            # This driver ships as a wheel, so the image needs no separate ODBC setup.
+            "python_driver": "mssql_python",
+            "extra_params": "Encrypt=yes;TrustServerCertificate=no",
+        },
+    }
+
+
 _database_url = os.environ.get("DATABASE_URL", "").strip()
 if _database_url:
     DATABASES = {"default": _database_from_url(_database_url)}
+elif os.environ.get("SQL_HOST"):
+    DATABASES = {"default": _azure_sql_from_env()}
 else:
     # SQLite fallback: local runs and the test suite. A file (not :memory:)
     # so the threaded concurrency test shares one database across connections.
+    # The container refuses it (entrypoint.py): that file dies with the container.
     _sqlite_path = os.environ.get("SQLITE_PATH", str(BASE_DIR / "db.sqlite3"))
     DATABASES = {
         "default": {

@@ -8,7 +8,7 @@
 //   Container Apps (api + publisher, same image, different command)
 //   Azure SQL (SQL Server) -- the production database; local dev uses Postgres
 //   Service Bus namespace + queue (duplicate detection on, message_id = event id)
-//   Key Vault (connection strings as secrets; apps read them via managed identity)
+//   Key Vault (Service Bus connection string and SQL password; apps read them via managed identity)
 //   Container Registry + Log Analytics
 //
 // Honest limits: no VNet/private endpoints, no Front Door/WAF, SQL auth for
@@ -167,12 +167,11 @@ resource sbConnectionSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   }
 }
 
-resource sqlConnectionSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+resource sqlPasswordSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   parent: keyVault
-  name: 'sql-connection-string'
+  name: 'sql-password'
   properties: {
-    // Django production backend: mssql-django over ODBC; see README mapping.
-    value: 'Server=tcp:${sqlServer.properties.fullyQualifiedDomainName},1433;Database=pix;User Id=${sqlAdminLogin};Password=${sqlAdminPassword};Encrypt=True;'
+    value: sqlAdminPassword
   }
 }
 
@@ -196,7 +195,11 @@ var sharedEnv = [
   { name: 'AZURE_SERVICEBUS_QUEUE_NAME', value: queueName }
   { name: 'DEMO_ENDPOINTS_ENABLED', value: '0' }
   { name: 'AZURE_SERVICEBUS_CONNECTION_STRING', secretRef: 'servicebus-connection-string' }
-  { name: 'SQL_CONNECTION_STRING', secretRef: 'sql-connection-string' }
+  // backend/config/settings.py reads these four; SQL_HOST is what selects Azure SQL.
+  { name: 'SQL_HOST', value: sqlServer.properties.fullyQualifiedDomainName }
+  { name: 'SQL_NAME', value: sqlDb.name }
+  { name: 'SQL_USER', value: sqlAdminLogin }
+  { name: 'SQL_PASSWORD', secretRef: 'sql-password' }
 ]
 
 var sharedSecrets = [
@@ -206,8 +209,8 @@ var sharedSecrets = [
     identity: identity.id
   }
   {
-    name: 'sql-connection-string'
-    keyVaultUrl: sqlConnectionSecret.properties.secretUri
+    name: 'sql-password'
+    keyVaultUrl: sqlPasswordSecret.properties.secretUri
     identity: identity.id
   }
 ]
@@ -241,7 +244,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
       scale: { minReplicas: 1, maxReplicas: 3 }
     }
   }
-  dependsOn: [sbSender, kvSecretsUser, acrPull]
+  dependsOn: [sbSender, kvSecretsUser, acrPull, sqlFirewallAzure]
 }
 
 // The outbox publisher is the same image with a different entrypoint arg:
@@ -275,7 +278,7 @@ resource publisherApp 'Microsoft.App/containerApps@2024-03-01' = {
       scale: { minReplicas: 1, maxReplicas: 1 }
     }
   }
-  dependsOn: [sbSender, kvSecretsUser, acrPull]
+  dependsOn: [sbSender, kvSecretsUser, acrPull, sqlFirewallAzure]
 }
 
 output apiUrl string = 'https://${apiApp.properties.configuration.ingress.fqdn}'

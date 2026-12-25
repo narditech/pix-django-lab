@@ -186,8 +186,11 @@ must not have.
 the environment / Key Vault). Same drain code in all three.
 
 **PostgreSQL locally, Azure SQL (SQL Server) in production.** Models use only
-portable features, so the production swap is the backend (`mssql-django` +
-ODBC) and the connection string — see `infra/`.
+portable features, so only the settings change: `DATABASE_URL` selects
+PostgreSQL, `SQL_HOST` (which the Bicep template sets) selects Azure SQL
+through `mssql-django`, and the password comes from Key Vault. With neither,
+`manage.py` uses a SQLite file for local runs, but the container refuses to
+start: payments in a file inside a container disappear with it.
 
 ## Compensation & reconciliation (the part demos skip)
 
@@ -235,14 +238,16 @@ pip install -r requirements.txt
 python -m pytest -q
 ```
 
-29 tests: happy path + outbox atomicity, idempotent retry/replay, same key
+33 tests: happy path + outbox atomicity, idempotent retry/replay, same key
 different payload → 422, amount normalization, missing/invalid key,
 insufficient funds (nothing written, key not spent), invalid amounts
 (zero/negative/3dp/garbage/comma/NaN/Infinity/oversized), float amount rejection, self-payment,
 unknown account, exact-balance edge, **8-thread concurrent duplicates →
 exactly one commit**, concurrent distinct intentions, publisher drain,
 failed publish stays pending with attempts recorded, transport selection,
-Azure transport requiring its connection string. Locally verified on SQLite
+Azure transport requiring its connection string, the Bicep template and the
+settings agreeing on the database, and the container refusing to start without
+one. Locally verified on SQLite
 (file-backed test DB so threads share it); on PostgreSQL the row locks
 serialize the same race earlier — the invariant is identical either way.
 
@@ -280,6 +285,9 @@ npm run dev        # http://localhost:5173
 - **Idempotency keys never expire here.** Production typically retains them
   24h–7d, then archives; the fingerprint check must live as long as retries
   are plausible.
+- **Never run against Azure SQL.** The suite runs on SQLite and PostgreSQL.
+  For SQL Server, a test checks that the template's variables select it, and
+  the driver was only seen loading and opening a connection to a stand-in.
 - **Bicep validated by compilation, not deployed**; networking/auth hardening
   is listed in `infra/README.md`.
 
@@ -297,7 +305,7 @@ pix-django-lab/
 │   │   ├── outbox.py           # claim-lease drain, at-least-once
 │   │   ├── views.py            # DRF API, one error shape
 │   │   ├── management/commands/# publish_outbox, seed_demo
-│   │   └── tests/              # 29 pytest-django tests
+│   │   └── tests/              # 33 pytest-django tests
 │   ├── entrypoint.py           # migrate + seed + gunicorn/publisher
 │   └── Dockerfile
 ├── frontend/                   # React + TypeScript (Vite), nginx in compose
