@@ -223,6 +223,23 @@ Log screen are the visible seam where that monitoring attaches.
 | nginx front | Static Web Apps / Front Door + CDN (not in the template) |
 | Demo reset/drain endpoints | `DEMO_ENDPOINTS_ENABLED=0` |
 
+## Validated on Azure
+
+On December 25, 2026, this lab was deployed to a real Azure subscription with
+`infra/main.bicep`, at commit `c3f815d`:
+
+- All 33 tests passed against Azure SQL.
+- A payment sent twice through the public API moved money once. Of eight
+  copies sent at the same time, one was committed and seven were replays.
+- Two payments left two events in the outbox and two messages in Service Bus.
+- After the API container was restarted, the balances were still there.
+
+It was deleted the same day. This is a proof of concept, and keeping it online
+would cost money without proving anything new. Load, a Service Bus outage,
+several publisher replicas, private networking and the front-end were not
+tested there. The logs, the screenshots and what went wrong are in
+[docs/azure-validation-2026-12-25](docs/azure-validation-2026-12-25/README.md).
+
 ## Tests
 
 ```powershell
@@ -285,11 +302,9 @@ npm run dev        # http://localhost:5173
 - **Idempotency keys never expire here.** Production typically retains them
   24h–7d, then archives; the fingerprint check must live as long as retries
   are plausible.
-- **Never run against Azure SQL.** The suite runs on SQLite and PostgreSQL.
-  For SQL Server, a test checks that the template's variables select it, and
-  the driver was only seen loading and opening a connection to a stand-in.
-- **Bicep validated by compilation, not deployed**; networking/auth hardening
-  is listed in `infra/README.md`.
+- **Not online.** The Azure validation above was one run on one day, and CI
+  does not test against SQL Server. Networking/auth hardening is listed in
+  `infra/README.md`.
 
 ## Layout
 
@@ -310,6 +325,7 @@ pix-django-lab/
 │   └── Dockerfile
 ├── frontend/                   # React + TypeScript (Vite), nginx in compose
 │   └── src/App.tsx             # Bank / Alice / Bob / Log, key per intention
+├── docs/                       # logs and screenshots of the Azure validation
 └── infra/
     ├── main.bicep              # Container Apps, Azure SQL, Service Bus, Key Vault
     └── README.md

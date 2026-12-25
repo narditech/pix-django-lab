@@ -1,6 +1,6 @@
 // Pix Django lab -- Azure production shape (Bicep).
 //
-//   az group create -n rg-pix-lab -l brazilsouth
+//   az group create -n rg-pix-lab -l <region>
 //   az deployment group create -g rg-pix-lab -f infra/main.bicep \
 //     -p sqlAdminPassword='<strong-password>' apiImage='<acr>/pix-api:latest'
 //
