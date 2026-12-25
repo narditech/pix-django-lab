@@ -3,6 +3,10 @@ Container entrypoint (Python, not shell -- no CRLF surprises on Windows).
 
     python entrypoint.py api        migrate + seed + gunicorn on :8000
     python entrypoint.py publisher  migrate + outbox publisher loop
+
+Both refuse to start without a configured database. The SQLite fallback in
+settings.py is for local runs; in a container it would accept payments into a
+file that disappears with the container.
 """
 
 import os
@@ -18,8 +22,11 @@ def main() -> None:
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
     import django
+    from django.conf import settings
 
     django.setup()
+    if settings.DATABASES["default"]["ENGINE"].endswith("sqlite3") and not os.environ.get("SQLITE_PATH"):
+        sys.exit("No database configured: set DATABASE_URL (PostgreSQL) or SQL_HOST (Azure SQL).")
     from django.core.management import call_command
 
     call_command("migrate", interactive=False)

@@ -2,6 +2,8 @@ Django==5.2.*
 djangorestframework==3.16.*
 django-cors-headers==4.7.*
 psycopg[binary]==3.2.*
+# Azure SQL. Brings mssql-python, which carries Microsoft's ODBC driver.
+mssql-django==2.0.*
 gunicorn==23.*
 azure-servicebus==7.12.*
 # Test-only in a real deployment; kept here so `docker compose run api pytest`
