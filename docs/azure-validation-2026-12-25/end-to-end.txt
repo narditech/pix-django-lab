@@ -1,0 +1,33 @@
+Fri Dec 25 06:58:45 PM UTC 2026   (transcribed from the terminal, see 04-end-to-end.png and 05-container-logs-and-restart.png)
+
+health: {"status":"ok","service":"pix-django-lab"}
+before: [{"slug":"alice","name":"Alice","balance":"100.00","currency":"BRL","updated_at":"2026-12-25T15:57:48.488616-03:00"},{"slug":"bob","name":"Bob","balance":"0.00","currency":"BRL","updated_at":"2026-12-25T15:57:48.523090-03:00"}]
+
+1) pay 30.00              -> 201
+2) same key, same body    -> 200
+3) same key, other amount -> 422
+4) more than the balance  -> 422
+5) 8 copies of one 10.00 payment at the same time:
+   201
+   200
+   200
+   200
+   200
+   200
+   200
+   200
+
+after:  [{"slug":"alice","name":"Alice","balance":"60.00","currency":"BRL","updated_at":"2026-12-25T15:58:50.075165-03:00"},{"slug":"bob","name":"Bob","balance":"40.00","currency":"BRL","updated_at":"2026-12-25T15:58:50.077719-03:00"}]
+payments stored: 2
+
+outbox: [{"attempts":1,"last_error":"","published":true},{"attempts":1,"last_error":"","published":true}]
+messages in the Service Bus queue: 2
+
+restart: Restart succeeded
+payment 1 sent again -> 200
+balances: [{"slug":"alice","balance":"60.00"},{"slug":"bob","balance":"40.00"}]
+
+publisher log:
+2026-12-25T18:57:48.5662285Z outbox publisher: transport=AzureServiceBusTransport limit=100 once=False
+2026-12-25T18:58:50.4513734Z drained: {'published': 1, 'failed': 0, 'examined': 1}
+2026-12-25T18:58:52.4905385Z drained: {'published': 1, 'failed': 0, 'examined': 1}

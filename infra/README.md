@@ -1,8 +1,9 @@
 # Infrastructure (Azure, Bicep)
 
-`main.bicep` provisions the production shape of this lab. It compiles with
-`bicep build infra/main.bicep` (validated locally, Bicep CLI 0.50); it has
-**not** been deployed against a live subscription from this lab.
+`main.bicep` provisions the production shape of this lab. It was deployed to a
+real subscription on December 25, 2026, tested end to end and deleted the same
+day. See the
+[logs and screenshots](../docs/azure-validation-2026-12-25/README.md).
 
 | Resource | Purpose |
 |---|---|
@@ -15,28 +16,54 @@
 | Container Registry (Basic) | API image |
 | Log Analytics | Container Apps logs |
 
-## Deploy sketch
+## Deploy
+
+Pick a region where your subscription can create Azure SQL. The student
+subscription used for the validation was refused in Brazil South, Canada
+Central, North Central US and Germany West Central, and accepted in Belgium
+Central.
 
 ```powershell
-az group create -n rg-pix-lab -l brazilsouth
+az group create -n rg-pix-lab -l belgiumcentral
 
 # 1) First pass with the placeholder image creates the ACR etc.
 az deployment group create -g rg-pix-lab -f infra/main.bicep `
   -p sqlAdminPassword='<strong-password>'
 
-# 2) Build and push the real image (ACR name is in the deployment outputs).
-az acr build -r <acrName> -t pix-api:latest ./backend
+# 2) Build the image from ./backend and push it to the registry as
+#    <acrLoginServer>/pix-api:<tag>. See "Building the image" below.
 
 # 3) Redeploy pointing at the real image.
 az deployment group create -g rg-pix-lab -f infra/main.bicep `
-  -p sqlAdminPassword='<strong-password>' apiImage='<acrLoginServer>/pix-api:latest'
+  -p sqlAdminPassword='<strong-password>' apiImage='<acrLoginServer>/pix-api:<tag>'
+
+# When you are done, delete everything. The resources are billed while they exist.
+az group delete -n rg-pix-lab
 ```
+
+### Building the image
+
+`az acr build` is the short way, and it did not work here. Belgium Central does
+not offer ACR Tasks (`NoRegisteredProviderFound`), and in a region that does,
+the student subscription is not allowed to use them (`TasksOperationsNotAllowed`).
+
+What worked was [Kaniko](https://github.com/GoogleContainerTools/kaniko)
+v1.23.2, which builds an image without a Docker daemon. It ran in a temporary
+Azure Container Instance, read `backend/` from this public repository and pushed
+the image with a managed identity that had the `AcrPush` role on the registry.
+
+With Docker on your machine, `az acr login`, `docker build` and `docker push`
+do the same job. That path was not used in the validation.
 
 ## Production hardening this lab deliberately skips
 
 - **Database login**: the apps connect as the SQL admin, with the password in
   Key Vault. Production would give them a login that owns only the `pix`
   database, or better, Microsoft Entra authentication with the managed identity.
+- **Migrations**: the API and the publisher both run `migrate` when they start.
+  In the validation the publisher ran them first, and ten seconds later the API
+  found nothing to do. Two containers starting at the same instant could still
+  collide. Production would run migrations as a separate job, before the apps.
 - **Networking**: private endpoints for SQL/Key Vault/Service Bus, VNet
   integration for Container Apps, Front Door + WAF in front of the API.
   The template enables public network access and the "allow Azure services"
