@@ -106,7 +106,10 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": _sqlite_path,
-            "OPTIONS": {"timeout": 20},
+            # IMMEDIATE takes the write lock when the transaction starts, so
+            # concurrent payments wait their turn (up to the timeout). By
+            # default SQLite fails a read that becomes a write at once.
+            "OPTIONS": {"timeout": 20, "transaction_mode": "IMMEDIATE"},
             "TEST": {"NAME": str(BASE_DIR / "test_db.sqlite3")},
         }
     }
