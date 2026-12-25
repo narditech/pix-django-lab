@@ -1,0 +1,70 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: backend tests (SQLite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # same as backend/Dockerfile
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
+  frontend:
+    name: frontend type check and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20" # same as frontend/Dockerfile
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build # tsc --noEmit, then vite build
+
+  docker:
+    name: images, compose stack and tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build the images and wait for a healthy API
+        run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: the API and the front-end answer
+        run: |
+          curl --fail --silent --show-error http://localhost:8000/api/health/
+          curl --fail --silent --show-error --output /dev/null http://localhost:5173/
+      - name: tests inside the image, against PostgreSQL
+        run: docker compose run --rm -T api python -m pytest -q
+      # Nothing listens on that port. The point is that the image has every
+      # library the driver needs to get as far as trying to connect.
+      - name: the SQL Server driver loads
+        run: |
+          docker compose run --rm -T --no-deps \
+            -e DATABASE_URL= -e SQL_HOST=127.0.0.1 -e SQL_NAME=pix -e SQL_USER=u -e SQL_PASSWORD=x \
+            -e DJANGO_SETTINGS_MODULE=config.settings \
+            api python -c "import django; django.setup(); from django.db import connection; connection.cursor()" \
+            2>&1 | tail -n 1 | tee driver.txt
+          grep -q OperationalError driver.txt
+          if grep -qi "libodbc\|cannot open shared" driver.txt; then exit 1; fi
+      - name: container logs
+        if: failure()
+        run: docker compose logs --no-color
