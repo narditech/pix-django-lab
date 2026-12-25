@@ -62,7 +62,8 @@ jobs:
             -e DATABASE_URL= -e SQL_HOST=127.0.0.1 -e SQL_NAME=pix -e SQL_USER=u -e SQL_PASSWORD=x \
             -e DJANGO_SETTINGS_MODULE=config.settings \
             api python -c "import django; django.setup(); from django.db import connection; connection.cursor()" \
-            2>&1 | tail -n 1 | tee driver.txt
+            > driver.txt 2>&1 || true
+          tail -n 5 driver.txt
           grep -q OperationalError driver.txt
           if grep -qi "libodbc\|cannot open shared" driver.txt; then exit 1; fi
       - name: container logs
