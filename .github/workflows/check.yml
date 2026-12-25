@@ -1,0 +1,25 @@
+name: check
+on: {push: {branches: [check/image-build]}}
+permissions: {contents: read}
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: {POSTGRES_DB: pix, POSTGRES_USER: pix, POSTGRES_PASSWORD: pix}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U pix" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t pix-api backend
+      - run: docker run --rm --network host -e DATABASE_URL=postgres://pix:pix@127.0.0.1:5432/pix pix-api python -m pytest -q -p no:cacheprovider
+      - run: if docker run --rm pix-api api; then exit 1; fi
+      - name: the SQL Server driver loads and dials out
+        run: |
+          docker run --rm -e SQL_HOST=127.0.0.1 -e SQL_NAME=pix -e SQL_USER=u -e SQL_PASSWORD=x -e DJANGO_SETTINGS_MODULE=config.settings pix-api python -c "
+          import django; django.setup()
+          from django.db import connection
+          connection.cursor()" 2>&1 | tail -1 | tee out.txt
+          grep -q OperationalError out.txt
+          ! grep -qi "libodbc\|cannot open shared" out.txt
