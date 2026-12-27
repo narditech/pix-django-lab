@@ -25,6 +25,34 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
 
+  oracle:
+    name: backend tests (Oracle Database)
+    runs-on: ubuntu-latest
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: ci-only-password
+        ports: ["1521:1521"]
+        options: --health-cmd healthcheck.sh --health-interval 5s --health-timeout 5s --health-retries 30
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ORACLE_DSN: localhost:1521/FREEPDB1
+      ORACLE_USER: system
+      ORACLE_PASSWORD: ci-only-password
+      ORACLE_TEST_TABLESPACE: USERS # Autonomous Database calls it DATA
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
   frontend:
     name: frontend type check and build
     runs-on: ubuntu-latest

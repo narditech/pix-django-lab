@@ -95,6 +95,68 @@ class AzureServiceBusTransport:
         self._sender = self._client = None
 
 
+class OCIQueueTransport:
+    """Oracle Cloud Infrastructure Queue publisher.
+
+    The queue has to be a FIFO one: only that type deduplicates. The outbox
+    event id is the deduplication id, the role `message_id` has on Service Bus.
+
+    There is no secret to configure: the container instance signs its requests
+    as a resource principal, and an IAM policy lets it push to this queue only.
+    """
+
+    # FIFO queues order and deduplicate per channel, so an event must always go
+    # to the same one. A queue has at most 256 channels: more throughput means
+    # hashing the account into a few of them, not one channel per payment.
+    CHANNEL = "pix-payments"
+
+    def __init__(self, queue_id: str, endpoint: str) -> None:
+        if not queue_id or not endpoint:
+            raise ValueError(
+                "OCI_QUEUE_ID and OCI_QUEUE_ENDPOINT are required when "
+                "OUTBOX_TRANSPORT=oci_queue"
+            )
+        self._queue_id = queue_id
+        self._endpoint = endpoint
+        self._client = None
+
+    def _ensure_client(self):
+        if self._client is None:
+            import oci  # lazy: demo-safe
+
+            self._client = oci.queue.QueueClient(
+                config={},
+                signer=oci.auth.signers.get_resource_principals_signer(),
+                service_endpoint=self._endpoint,
+            )
+        return self._client
+
+    def publish(self, event: OutboxEvent) -> None:
+        from oci.queue.models import (  # lazy: demo-safe
+            MessageMetadata,
+            PutMessagesDetails,
+            PutMessagesDetailsEntry,
+        )
+
+        message = PutMessagesDetailsEntry(
+            content=json.dumps(event.payload, sort_keys=True),
+            message_deduplication_id=str(event.id),
+            metadata=MessageMetadata(
+                channel_id=self.CHANNEL,
+                custom_properties={
+                    "event_id": str(event.id),
+                    "event_type": event.event_type,
+                    "aggregate_id": str(event.aggregate_id),
+                },
+            ),
+        )
+        # Raises oci.exceptions.ServiceError unless the queue accepted it.
+        self._ensure_client().put_messages(
+            queue_id=self._queue_id,
+            put_messages_details=PutMessagesDetails(messages=[message]),
+        )
+
+
 def get_transport(name: str | None = None) -> Transport:
     chosen = (name or settings.OUTBOX_TRANSPORT or "console").strip().lower()
     if chosen in ("console", "fake", "local"):
@@ -105,5 +167,10 @@ def get_transport(name: str | None = None) -> Transport:
         return AzureServiceBusTransport(
             connection_string=settings.AZURE_SERVICEBUS_CONNECTION_STRING,
             queue_name=settings.AZURE_SERVICEBUS_QUEUE_NAME,
+        )
+    if chosen == "oci_queue":
+        return OCIQueueTransport(
+            queue_id=settings.OCI_QUEUE_ID,
+            endpoint=settings.OCI_QUEUE_ENDPOINT,
         )
     raise ValueError(f"Unknown OUTBOX_TRANSPORT: {chosen!r}")

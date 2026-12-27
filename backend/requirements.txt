@@ -4,8 +4,12 @@ django-cors-headers==4.7.*
 psycopg[binary]==3.2.*
 # Azure SQL. Brings mssql-python, which carries Microsoft's ODBC driver.
 mssql-django==2.0.*
+# Oracle Database, thin mode: no Oracle client in the image.
+oracledb==4.0.*
 gunicorn==23.*
 azure-servicebus==7.12.*
+# OCI Queue. FIFO queues (deduplication) need this version or newer.
+oci>=2.195.1,<3
 # Test-only in a real deployment; kept here so `docker compose run api pytest`
 # and the local quickstart work with a single install step.
 pytest==8.*

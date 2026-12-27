@@ -7,10 +7,29 @@ Container entrypoint (Python, not shell -- no CRLF surprises on Windows).
 Both refuse to start without a configured database. The SQLite fallback in
 settings.py is for local runs; in a container it would accept payments into a
 file that disappears with the container.
+
+RUN_MIGRATIONS=0 makes a container wait for another one to migrate. It matters
+on Oracle Database, where DDL commits as it goes: two containers migrating at
+the same instant could leave half a migration behind.
 """
 
 import os
 import sys
+import time
+
+
+def wait_for_migrations(timeout: float = 300, interval: float = 3) -> None:
+    from django.core.management import call_command
+
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            call_command("migrate", check_unapplied=True, verbosity=0)
+            return
+        except SystemExit:  # how `migrate --check` says "not yet"
+            if time.monotonic() > deadline:
+                sys.exit("Gave up waiting for the migrations.")
+            time.sleep(interval)
 
 
 def main() -> None:
@@ -26,11 +45,17 @@ def main() -> None:
 
     django.setup()
     if settings.DATABASES["default"]["ENGINE"].endswith("sqlite3") and not os.environ.get("SQLITE_PATH"):
-        sys.exit("No database configured: set DATABASE_URL (PostgreSQL) or SQL_HOST (Azure SQL).")
+        sys.exit(
+            "No database configured: set DATABASE_URL (PostgreSQL), SQL_HOST (Azure SQL) "
+            "or ORACLE_DSN (Oracle Database)."
+        )
     from django.core.management import call_command
 
-    call_command("migrate", interactive=False)
-    call_command("seed_demo")
+    if os.environ.get("RUN_MIGRATIONS", "1") == "1":
+        call_command("migrate", interactive=False)
+        call_command("seed_demo")
+    else:
+        wait_for_migrations()
 
     if mode == "publisher":
         call_command("publish_outbox")
