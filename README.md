@@ -8,9 +8,11 @@ The whole design in one sentence: **the client generates one
 the final arbiter of duplicates, money is `Decimal` end to end, and every
 committed payment writes its outbox event in the same transaction.**
 
-> **Article series.** A 6-part technical write-up of this lab lives on
+> **Article series.** A 7-part technical write-up of this lab lives on
 > [narditech.com](https://narditech.com/articles/#pix-django-lab). Start with
 > [Part 1: Pix, exactly once](https://narditech.com/articles/pix-django-lab-1-pix-exactly-once/).
+> [Part 7](https://narditech.com/articles/pix-django-lab-7-oracle-cloud-what-changed/)
+> covers what changed on Oracle Cloud.
 
 ![stack](https://img.shields.io/badge/Django_5.2-DRF-092E20) ![stack](https://img.shields.io/badge/React-TypeScript-3178C6) ![stack](https://img.shields.io/badge/PostgreSQL_local-Azure_SQL_prod-336791) ![stack](https://img.shields.io/badge/outbox-Service_Bus-0078D4)
 
