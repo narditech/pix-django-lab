@@ -240,6 +240,27 @@ several publisher replicas, private networking and the front-end were not
 tested there. The logs, the screenshots and what went wrong are in
 [docs/azure-validation-2026-12-25](docs/azure-validation-2026-12-25/README.md).
 
+## Validated on Oracle Cloud
+
+On December 27, 2026, the same lab passed the same checks on a real Oracle Cloud
+account, with `infra/oci/main.tf` (Terraform):
+
+| Lab | Oracle Cloud (see [infra/oci](infra/oci/README.md)) |
+|---|---|
+| `api` and `publisher` containers | Container Instances, private, behind an API Gateway |
+| PostgreSQL 16 | Autonomous Transaction Processing (Always Free) via Django's own Oracle backend |
+| Console transport | Queue, FIFO type, with the event id as deduplication id |
+
+- The test suite passed against Autonomous Database (37 passed, 2 skipped because
+  they need files that are not in the image).
+- A payment sent twice moved money once. Of eight copies sent at the same time,
+  one was committed and seven were replays.
+- An event sent to the queue a second time was not stored again.
+
+It was deleted the same day too. The logs, the screenshots, the two changes that
+Oracle needed and what was not tested are in
+[docs/oci-validation-2026-12-27](docs/oci-validation-2026-12-27/README.md).
+
 ## Tests
 
 ```powershell
@@ -255,16 +276,17 @@ pip install -r requirements.txt
 python -m pytest -q
 ```
 
-33 tests: happy path + outbox atomicity, idempotent retry/replay, same key
+39 tests: happy path + outbox atomicity, idempotent retry/replay, same key
 different payload → 422, amount normalization, missing/invalid key,
 insufficient funds (nothing written, key not spent), invalid amounts
 (zero/negative/3dp/garbage/comma/NaN/Infinity/oversized), float amount rejection, self-payment,
 unknown account, exact-balance edge, **8-thread concurrent duplicates →
 exactly one commit**, concurrent distinct intentions, publisher drain,
+two publishers in parallel taking disjoint batches,
 failed publish stays pending with attempts recorded, transport selection,
-Azure transport requiring its connection string, the Bicep template and the
-settings agreeing on the database, and the container refusing to start without
-one. Locally verified on SQLite
+the Azure and OCI transports requiring their settings, the Bicep and Terraform
+templates and the settings agreeing on the database, and the container refusing
+to start without one or waiting for another one to migrate. Locally verified on SQLite
 (file-backed test DB so threads share it); on PostgreSQL the row locks
 serialize the same race earlier — the invariant is identical either way.
 
@@ -302,8 +324,9 @@ npm run dev        # http://localhost:5173
 - **Idempotency keys never expire here.** Production typically retains them
   24h–7d, then archives; the fingerprint check must live as long as retries
   are plausible.
-- **Not online.** The Azure validation above was one run on one day, and CI
-  does not test against SQL Server. Networking/auth hardening is listed in
+- **Not online.** The Azure and Oracle Cloud validations above were one run each,
+  on one day each. CI tests against PostgreSQL, SQLite and Oracle Database, and
+  not against SQL Server. Networking/auth hardening is listed in
   `infra/README.md`.
 
 ## Layout
@@ -316,18 +339,19 @@ pix-django-lab/
 │   ├── payments/
 │   │   ├── models.py           # Account, Payment (UNIQUE key), OutboxEvent
 │   │   ├── services.py         # the one place money moves
-│   │   ├── publishers.py       # console / memory / Azure Service Bus
+│   │   ├── publishers.py       # console / memory / Azure Service Bus / OCI Queue
 │   │   ├── outbox.py           # claim-lease drain, at-least-once
 │   │   ├── views.py            # DRF API, one error shape
 │   │   ├── management/commands/# publish_outbox, seed_demo
-│   │   └── tests/              # 33 pytest-django tests
+│   │   └── tests/              # 39 pytest-django tests
 │   ├── entrypoint.py           # migrate + seed + gunicorn/publisher
 │   └── Dockerfile
 ├── frontend/                   # React + TypeScript (Vite), nginx in compose
 │   └── src/App.tsx             # Bank / Alice / Bob / Log, key per intention
-├── docs/                       # logs and screenshots of the Azure validation
+├── docs/                       # logs and screenshots of the two cloud validations
 └── infra/
     ├── main.bicep              # Container Apps, Azure SQL, Service Bus, Key Vault
+    ├── oci/                    # the same lab on Oracle Cloud (Terraform)
     └── README.md
 ```
 

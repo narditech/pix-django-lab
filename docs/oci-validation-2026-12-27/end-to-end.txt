@@ -1,0 +1,26 @@
+Sun Dec 27 05:58:04 UTC 2026   (transcribed from the terminal, see 04-end-to-end-queue-and-restart.png)
+
+health: {"status":"ok","service":"pix-django-lab"}
+before: [{"slug":"alice","balance":"100.00"},{"slug":"bob","balance":"0.00"}]
+1) pay 30.00              -> 201
+2) same key, same body    -> 200
+3) same key, other amount -> 422
+4) more than the balance  -> 422
+5) 8 copies of one 10.00 payment at the same time:
+      1 201
+      7 200
+after:  [{"slug":"alice","balance":"60.00"},{"slug":"bob","balance":"40.00"}]
+payments stored: 2
+outbox: [{"published":true,"attempts":1,"last_error":""},{"published":true,"attempts":1,"last_error":""}]
+queue:  {"inFlightMessages":0,"sizeInBytes":778,"visibleMessages":2}
+6) the newest event sent to the queue again -> 200 OK
+queue:  {"inFlightMessages":0,"sizeInBytes":778,"visibleMessages":2}
+
+database: {"always_free":true,"version":"23ai","wallet_required":false,"workload":"OLTP"}
+restart of the api: SUCCEEDED
+payment 1 sent again -> 200
+balances: [{"slug":"alice","balance":"60.00"},{"slug":"bob","balance":"40.00"}]
+
+publisher log:
+2026-12-27T05:56:54.769816291Z stdout F outbox publisher: transport=OCIQueueTransport limit=100 once=False
+2026-12-27T05:58:07.356162244Z stdout F drained: {'published': 2, 'failed': 0, 'examined': 2}

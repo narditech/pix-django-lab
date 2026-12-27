@@ -8,6 +8,9 @@ Azure: SQL_HOST selects Azure SQL (SQL Server) through `mssql-django`, with the
 password coming from Key Vault. The models deliberately use only portable
 features (unique constraints, Decimal, select_for_update), so there are no model
 or service-layer changes. See README "Mapping to Azure production".
+
+Oracle Cloud: ORACLE_DSN selects Oracle Database through the backend that ships
+with Django. See infra/oci/README.md.
 """
 
 import os
@@ -92,11 +95,34 @@ def _azure_sql_from_env() -> dict:
     }
 
 
+def _oracle_from_env() -> dict:
+    # ORACLE_DSN is a full connect descriptor or "host:port/service". Thin mode
+    # needs no Oracle client and, over one-way TLS, no wallet.
+    return {
+        "ENGINE": "django.db.backends.oracle",
+        "NAME": os.environ["ORACLE_DSN"],
+        "USER": os.environ["ORACLE_USER"],
+        "PASSWORD": os.environ["ORACLE_PASSWORD"],
+        "CONN_MAX_AGE": 60,
+        # Autonomous Database has no CREATE TABLESPACE, so the test suite gets
+        # a user of its own in the tablespaces that already exist.
+        "TEST": {
+            "CREATE_DB": False,
+            "USER": "PIX_TEST",
+            "PASSWORD": os.environ.get("ORACLE_TEST_PASSWORD") or os.environ["ORACLE_PASSWORD"],
+            "TBLSPACE": os.environ.get("ORACLE_TEST_TABLESPACE", "DATA"),
+            "TBLSPACE_TMP": "TEMP",
+        },
+    }
+
+
 _database_url = os.environ.get("DATABASE_URL", "").strip()
 if _database_url:
     DATABASES = {"default": _database_from_url(_database_url)}
 elif os.environ.get("SQL_HOST"):
     DATABASES = {"default": _azure_sql_from_env()}
+elif os.environ.get("ORACLE_DSN"):
+    DATABASES = {"default": _oracle_from_env()}
 else:
     # SQLite fallback: local runs and the test suite. A file (not :memory:)
     # so the threaded concurrency test shares one database across connections.
@@ -119,7 +145,7 @@ USE_TZ = True
 TIME_ZONE = "America/Sao_Paulo"
 
 # --- Outbox publisher -------------------------------------------------------
-# "console" (fake/local transport, logs JSON) | "memory" | "azure_service_bus"
+# "console" (fake/local transport, logs JSON) | "memory" | "azure_service_bus" | "oci_queue"
 OUTBOX_TRANSPORT = os.environ.get("OUTBOX_TRANSPORT", "console")
 AZURE_SERVICEBUS_CONNECTION_STRING = os.environ.get(
     "AZURE_SERVICEBUS_CONNECTION_STRING", ""
@@ -127,6 +153,8 @@ AZURE_SERVICEBUS_CONNECTION_STRING = os.environ.get(
 AZURE_SERVICEBUS_QUEUE_NAME = os.environ.get(
     "AZURE_SERVICEBUS_QUEUE_NAME", "pix-payment-events"
 )
+OCI_QUEUE_ID = os.environ.get("OCI_QUEUE_ID", "")
+OCI_QUEUE_ENDPOINT = os.environ.get("OCI_QUEUE_ENDPOINT", "")
 
 # Demo-only helpers (reset/drain endpoints). Disable outside the lab.
 DEMO_ENDPOINTS_ENABLED = os.environ.get("DEMO_ENDPOINTS_ENABLED", "1") == "1"

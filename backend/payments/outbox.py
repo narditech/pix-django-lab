@@ -37,9 +37,17 @@ def _claim_batch(limit: int) -> list[OutboxEvent]:
             )
             .order_by("created_at")
         )
-        if connection.features.has_select_for_update_skip_locked:
-            pending = pending.select_for_update(skip_locked=True)
-        events = list(pending[:limit])
+        if not connection.features.has_select_for_update_skip_locked:
+            events = list(pending[:limit])
+        elif connection.features.supports_select_for_update_with_limit:
+            events = list(pending.select_for_update(skip_locked=True)[:limit])
+        else:
+            # Oracle has no row limit together with FOR UPDATE (ORA-02014). Pick
+            # the oldest candidates first, then lock those rows. The filters run
+            # again under the lock, so a row that another publisher claimed in
+            # between drops out and the next pass picks up what is left.
+            candidates = list(pending.values_list("pk", flat=True)[:limit])
+            events = list(pending.filter(pk__in=candidates).select_for_update(skip_locked=True))
         if events:
             OutboxEvent.objects.filter(pk__in=[e.pk for e in events]).update(
                 claimed_at=now

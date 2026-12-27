@@ -75,5 +75,6 @@ do the same job. That path was not used in the validation.
 - **App Service alternative**: the same container runs on App Service for
   Containers; Container Apps was chosen because the publisher is a natural
   second app with no ingress and independent scaling.
-- Terraform was not included: one IaC tool, done properly, beats two done
-  halfway. The resource graph maps 1:1 if a team standardizes on Terraform.
+- Terraform was not included for Azure: one IaC tool, done properly, beats two
+  done halfway. The resource graph maps 1:1 if a team standardizes on Terraform.
+  The Oracle Cloud version of this lab, in [`oci/`](oci/README.md), uses it.

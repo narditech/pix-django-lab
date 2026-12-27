@@ -28,7 +28,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--transport",
             default=None,
-            help="console | memory | azure_service_bus (default: OUTBOX_TRANSPORT env)",
+            help="console | memory | azure_service_bus | oci_queue (default: OUTBOX_TRANSPORT env)",
         )
 
     def handle(self, *args, **options):
